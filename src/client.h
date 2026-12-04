@@ -1,6 +1,7 @@
 #ifndef CLIENT_H
 #define CLIENT_H
 
+#include <QByteArray>
 #include <QObject>
 
 class QProcess;
@@ -20,6 +21,9 @@ public:
     Q_INVOKABLE bool acceptRoutes() const;
     Q_INVOKABLE void setAcceptRoutes(bool enabled);
     Q_INVOKABLE void applyAcceptRoutes();
+    Q_INVOKABLE QString loginServer() const;
+    Q_INVOKABLE void setLoginServer(const QString &url);
+    Q_INVOKABLE void applyLoginServer();
     Q_INVOKABLE void setExitNode(const QString &node);
     Q_INVOKABLE void unsetExitNode();
 
@@ -29,6 +33,8 @@ Q_SIGNALS:
 
 private:
     QProcess *m_cmd;
+    QByteArray m_upOutput;
+    bool m_loginRequested;
 
     void onUpReadyRead();
     void onUpFinished(int exitCode);
