@@ -25,50 +25,59 @@ Page {
 
     property string exitNodeName: ""
 
+    function relativeTime(isoTime) {
+        var then = Date.parse(isoTime);
+        // Go's zero time ("0001-01-01T00:00:00Z") means "never seen"
+        if (isNaN(then) || then <= 0)
+            return "";
+        var minutes = Math.floor((Date.now() - then) / 60000);
+        if (minutes < 60)
+            return Math.max(minutes, 1) + "m";
+        if (minutes < 60 * 24)
+            return Math.floor(minutes / 60) + "h";
+        return Math.floor(minutes / (60 * 24)) + "d";
+    }
+
+    function toDevice(node, isSelf) {
+        if (!node || !node.TailscaleIPs || node.TailscaleIPs.length === 0)
+            return null;
+        // Prefer the MagicDNS short name, which is unique in the tailnet
+        var name = (node.DNSName || "").split(".")[0] || node.HostName || "";
+        var isOnline = isSelf || node.Online === true;
+        var seen = relativeTime(node.LastSeen);
+        return {
+            "ip": String(node.TailscaleIPs[0]),
+            "hostname": String(name),
+            "os": String(node.OS || ""),
+            "statusLabel": isSelf ? qsTr("This device") : isOnline ? qsTr("Online") : (seen !== "" ? qsTr("Seen ") + seen + " ago" : qsTr("Offline")),
+            "isOnline": isOnline,
+            "isExitNode": node.ExitNodeOption === true,
+            "isCurrentExitNode": node.ExitNode === true,
+            "isSelf": isSelf
+        };
+    }
+
     function parseStatus(statusText) {
         var result = [];
-        var lines = statusText.trim().split('\n');
-        var isFirst = true;
+        var status;
+        try {
+            status = JSON.parse(statusText);
+        } catch (e) {
+            console.log("Unable to parse tailscale status");
+            return result;
+        }
+        if (!status || status.BackendState !== "Running")
+            return result;
 
-        for (var i = 0; i < lines.length; i++) {
-            var line = lines[i].trim();
-            if (line === '')
-                continue;
+        var self = toDevice(status.Self, true);
+        if (self)
+            result.push(self);
 
-            // Collapse runs of 2+ spaces into a single tab so we can split cleanly
-            var parts = line.replace(/\s{2,}/g, '\t').split('\t');
-            if (parts.length < 4)
-                continue;
-            var ip = parts[0].trim();
-            // Skip lines that don't start with a dotted-quad IP (e.g. error messages)
-            if (!/^\d+\.\d+\.\d+\.\d+$/.test(ip))
-                continue;
-            var hostname = parts[1].trim();
-            var os = parts[3].trim();
-            var rawStatus = parts.slice(4).join(' ').trim();
-            var isOnline = rawStatus.indexOf("offline") === -1;
-            var isExitNode = rawStatus.indexOf("exit node") !== -1;
-            var statusLabel = '';
-
-            if (isOnline) {
-                statusLabel = isFirst ? qsTr("This device") : qsTr("Online");
-            } else {
-                // "offline, last seen 3d ago"  →  "Seen 3d ago"
-                var seen = rawStatus.match(/last seen ([^,]+)/);
-                statusLabel = seen ? qsTr("Seen ") + seen[1].trim() : rawStatus;
-            }
-
-            result.push({
-                "ip": ip,
-                "hostname": hostname,
-                "os": os,
-                "statusLabel": statusLabel,
-                "isOnline": isOnline,
-                "isExitNode": isExitNode,
-                "isSelf": isFirst
-            });
-
-            isFirst = false;
+        var peers = status.Peer || {};
+        for (var key in peers) {
+            var peer = toDevice(peers[key], false);
+            if (peer)
+                result.push(peer);
         }
 
         return result;
@@ -78,8 +87,11 @@ Page {
         var raw = client.getStatus();
         var parsed = parseStatus(raw);
         deviceModel.clear();
+        page.exitNodeName = "";
         for (var i = 0; i < parsed.length; i++) {
             deviceModel.append(parsed[i]);
+            if (parsed[i].isCurrentExitNode)
+                page.exitNodeName = parsed[i].hostname;
         }
     }
 
@@ -95,13 +107,10 @@ Page {
         target: client
 
         onLoginRequest: {
-            console.log("Opening browser at", url);
             Qt.openUrlExternally(url);
         }
 
         onStatusUpdate: {
-            // client.up() runs "tailscale up --reset", which clears the exit node
-            page.exitNodeName = "";
             refreshStatus();
             up.enabled = !isUp;
             down.enabled = isUp;
@@ -184,11 +193,12 @@ Page {
                     onClicked: {
                         if (model.hostname === page.exitNodeName) {
                             client.unsetExitNode();
-                            page.exitNodeName = "";
                         } else {
-                            client.setExitNode(model.hostname);
-                            page.exitNodeName = model.hostname;
+                            // Select by Tailscale IP: unambiguous, unlike
+                            // the peer-chosen host name
+                            client.setExitNode(model.ip);
                         }
+                        refreshStatus();
                     }
                 }
             }
