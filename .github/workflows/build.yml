@@ -12,7 +12,7 @@ on:
 
 env:
   RELEASE: 4.6.0.13
-  TAILSCALE_VERSION: 1.104.5
+  TAILSCALE_VERSION: 1.106.4
 
 jobs:
   build:
@@ -29,7 +29,7 @@ jobs:
             tailscale_arch: 386
 
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@v7
 
     - name: prepare
       run: mkdir RPMS
@@ -46,7 +46,7 @@ jobs:
             sudo cp -r RPMS/*.rpm /workspace/RPMS"
 
     - name: Upload build result
-      uses: actions/upload-artifact@v5
+      uses: actions/upload-artifact@v7
       with:
         name: rpms-${{ matrix.arch }}
         path: RPMS
@@ -61,7 +61,7 @@ jobs:
         id-token: write      # sign the build attestation
         attestations: write  # store it, so Harpoon can verify its own updates
       steps:
-        - uses: actions/checkout@v6
+        - uses: actions/checkout@v7
 
         - uses: actions/download-artifact@v8
           with:
@@ -74,7 +74,7 @@ jobs:
             sha256sum *.rpm > SHA256SUMS
             cat SHA256SUMS
 
-        - uses: actions/attest-build-provenance@v2
+        - uses: actions/attest-build-provenance@v4
           with:
             subject-path: RPMS/*.rpm
 
