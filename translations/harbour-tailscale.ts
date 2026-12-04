@@ -98,4 +98,75 @@
         <translation type="unfinished"></translation>
     </message>
 </context>
+<context>
+    <name>DevicePage</name>
+    <message>
+        <source>Cannot ping this device</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Relayed via DERP (%1)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Relayed via peer relay</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Direct (%1)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Copy IP address</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Stop ping</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Start ping</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>IP address</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Ping</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Waiting for reply…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Pull down to start pinging</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Device is offline</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Last</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Average</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Min / max</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Lost</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
 </TS>

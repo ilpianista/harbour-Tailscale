@@ -28,10 +28,16 @@ public:
     Q_INVOKABLE void applyLoginServer();
     Q_INVOKABLE void setExitNode(const QString &node);
     Q_INVOKABLE void unsetExitNode();
+    Q_INVOKABLE bool startPing(const QString &ip);
+    Q_INVOKABLE void stopPing();
 
 Q_SIGNALS:
     void loginRequest(QString url);
     void statusUpdate(bool isUp);
+    // via: "direct", "derp" or "peer-relay"; detail: endpoint or region
+    void pingReply(double latencyMs, const QString &via, const QString &detail);
+    void pingTimeout();
+    void pingStopped(const QString &error);
 
 private:
     struct NodeLogin
@@ -43,12 +49,17 @@ private:
     NodeLogin nodeLogin() const;
 
     QProcess *m_cmd;
+    QProcess *m_ping;
+    QByteArray m_pingOutput;
+    QString m_pingError;
     QByteArray m_upOutput;
     bool m_loginRequested;
 
     bool isTrustedLoginUrl(const QUrl &url) const;
     void onUpReadyRead();
     void onUpFinished(int exitCode);
+    void onPingReadyRead();
+    void onPingFinished(int exitCode);
 };
 
 #endif // CLIENT_H

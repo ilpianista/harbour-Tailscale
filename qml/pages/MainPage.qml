@@ -184,6 +184,15 @@ Page {
 
             menu: model.isExitNode && !model.isSelf ? exitNodeMenu : null
 
+            onClicked: pageStack.push(Qt.resolvedUrl("DevicePage.qml"), {
+                    "hostname": model.hostname,
+                    "ip": model.ip,
+                    "os": model.os,
+                    "statusLabel": model.statusLabel,
+                    "isOnline": model.isOnline,
+                    "isSelf": model.isSelf
+                })
+
             ContextMenu {
                 id: exitNodeMenu
 
