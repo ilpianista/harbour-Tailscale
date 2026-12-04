@@ -1,6 +1,9 @@
-* Fri Dec 04 2026 Andrea Scarpino <andrea@scarpino.dev> 0.0.16-1
-- Allow using a custom control server (Headscale).
+* Fri Dec 04 2026 pastel0510 <pastel0510@users.noreply.github.com> 0.0.16-1
+- Allow using a custom control server (Headscale), https only.
+- Keep Tailscale preferences when bringing the connection up.
+- Select exit nodes by IP and read the status as JSON.
 - Update tailscale to 1.106.4.
+- Harden the build: pinned actions and SDK image, verified downloads.
 
 * Wed Nov 04 2026 Andrea Scarpino <andrea@scarpino.dev> 0.0.15-1
 - Update tailscale to 1.104.5.
