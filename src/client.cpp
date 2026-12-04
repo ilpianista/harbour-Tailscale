@@ -25,6 +25,8 @@
 #include "client.h"
 
 #include <QDir>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QRegularExpressionMatch>
@@ -42,9 +44,20 @@ QString settingsFilePath()
 }
 
 const QString LoginServerKey = QStringLiteral("loginServer");
-// Control server the node was last successfully brought up against; used to
-// detect a server change that requires logging out and authenticating again.
-const QString AppliedLoginServerKey = QStringLiteral("appliedLoginServer");
+
+// Tailscale's own control server under its various names ("" = default).
+QString normalizedControlUrl(const QString &url)
+{
+    QString normalized = url.trimmed();
+    while (normalized.endsWith(QLatin1Char('/'))) {
+        normalized.chop(1);
+    }
+    if (normalized.isEmpty() || normalized == QLatin1String("https://controlplane.tailscale.com")
+        || normalized == QLatin1String("https://login.tailscale.com")) {
+        return QString();
+    }
+    return normalized;
+}
 
 } // namespace
 
@@ -77,20 +90,29 @@ void Client::up()
 
     QSettings settings(settingsFilePath(), QSettings::IniFormat);
     const QString server = settings.value(LoginServerKey).toString().trimmed();
-    const QString appliedServer = settings.value(AppliedLoginServerKey).toString();
     const bool acceptRoutes = settings.value(QStringLiteral("acceptRoutes"), false).toBool();
 
-    QStringList args;
-    if (server != appliedServer) {
-        // The node key belongs to the previous control server: log out, then
-        // "tailscale login" authenticates against the new one in a fresh
-        // profile. Unlike "tailscale up --reset" this does not wipe the
-        // preferences (e.g. --shields-up) of an unchanged setup.
-        QProcess logout;
-        logout.start(QStringLiteral("/usr/bin/tailscale"), QStringList("logout"));
-        logout.waitForFinished();
+    // Ask tailscaled which control server it is logged in to, rather than
+    // trusting what this app last saw: a login that completes after the app
+    // was closed (e.g. while approving the node on the Headscale server) is
+    // still a valid login and must not be thrown away.
+    const NodeLogin current = nodeLogin();
 
-        Q_EMIT statusUpdate(false);
+    QStringList args;
+    if (current.loggedIn && normalizedControlUrl(current.controlUrl) == normalizedControlUrl(server)) {
+        // A bare "tailscale up" just brings the network up again, keeping
+        // the node key and every stored preference (exit node, shields-up...).
+        args << QStringLiteral("up");
+    } else {
+        if (current.loggedIn) {
+            // The node key belongs to another control server: log out, then
+            // "tailscale login" authenticates against the new one.
+            QProcess logout;
+            logout.start(QStringLiteral("/usr/bin/tailscale"), QStringList("logout"));
+            logout.waitForFinished();
+
+            Q_EMIT statusUpdate(false);
+        }
 
         args << QStringLiteral("login")
              << (acceptRoutes ? QStringLiteral("--accept-routes")
@@ -98,10 +120,6 @@ void Client::up()
         if (!server.isEmpty()) {
             args << QStringLiteral("--login-server=%1").arg(server);
         }
-    } else {
-        // A bare "tailscale up" just brings the network up again, keeping
-        // every stored preference (exit node, shields-up, ...) as it is.
-        args << QStringLiteral("up");
     }
 
     m_upOutput.clear();
@@ -119,10 +137,6 @@ void Client::up()
 void Client::onUpFinished(int exitCode)
 {
     if (exitCode == 0) {
-        QSettings settings(settingsFilePath(), QSettings::IniFormat);
-        settings.setValue(AppliedLoginServerKey,
-                          settings.value(LoginServerKey).toString().trimmed());
-
         Q_EMIT statusUpdate(true);
     }
     m_cmd->deleteLater();
@@ -282,6 +296,33 @@ bool Client::setLoginServer(const QString &url)
     return true;
 }
 
+Client::NodeLogin Client::nodeLogin() const
+{
+    NodeLogin login;
+
+    QProcess cmd;
+    cmd.start(QStringLiteral("/usr/bin/tailscale"),
+              QStringList() << QStringLiteral("debug") << QStringLiteral("prefs"));
+    cmd.waitForFinished();
+    if (cmd.exitStatus() != QProcess::NormalExit || cmd.exitCode() != 0) {
+        return login;
+    }
+
+    const QJsonObject prefs = QJsonDocument::fromJson(cmd.readAllStandardOutput()).object();
+    const QJsonObject persist = prefs.value(QStringLiteral("Config")).toObject();
+    login.controlUrl = prefs.value(QStringLiteral("ControlURL")).toString();
+    // LoggedOut is set by "tailscale logout"; a profile that never finished
+    // logging in has neither a node ID nor a user profile.
+    const bool hasNodeId = !persist.value(QStringLiteral("NodeID")).toString().isEmpty();
+    const bool hasUser = !persist.value(QStringLiteral("UserProfile"))
+                              .toObject()
+                              .value(QStringLiteral("LoginName"))
+                              .toString()
+                              .isEmpty();
+    login.loggedIn = !prefs.value(QStringLiteral("LoggedOut")).toBool() && (hasNodeId || hasUser);
+    return login;
+}
+
 void Client::applyLoginServer()
 {
     // When down, the next up() picks up the new server by itself.
@@ -289,9 +330,8 @@ void Client::applyLoginServer()
         return;
     }
 
-    QSettings settings(settingsFilePath(), QSettings::IniFormat);
-    if (settings.value(LoginServerKey).toString().trimmed()
-        == settings.value(AppliedLoginServerKey).toString()) {
+    const NodeLogin current = nodeLogin();
+    if (current.loggedIn && normalizedControlUrl(current.controlUrl) == normalizedControlUrl(loginServer())) {
         return;
     }
 

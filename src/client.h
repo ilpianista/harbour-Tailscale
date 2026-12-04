@@ -34,6 +34,14 @@ Q_SIGNALS:
     void statusUpdate(bool isUp);
 
 private:
+    struct NodeLogin
+    {
+        bool loggedIn = false;
+        QString controlUrl;
+    };
+
+    NodeLogin nodeLogin() const;
+
     QProcess *m_cmd;
     QByteArray m_upOutput;
     bool m_loginRequested;
