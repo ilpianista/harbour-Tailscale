@@ -1,3 +1,17 @@
+* Fri Dec 04 2026 pastel0510 <pastel0510@users.noreply.github.com> 0.0.17-1
+- Fix Headscale asking to log in again after the app was closed: the login
+  state is now read from tailscaled instead of being tracked by the app.
+- Add a device page: tap a device to ping it continuously, with a latency
+  graph of the last 60 pings, connection path (direct or relayed), last,
+  average, min/max and lost pings.
+
+* Fri Dec 04 2026 pastel0510 <pastel0510@users.noreply.github.com> 0.0.16-1
+- Allow using a custom control server (Headscale), https only.
+- Keep Tailscale preferences when bringing the connection up.
+- Select exit nodes by IP and read the status as JSON.
+- Update tailscale to 1.106.4.
+- Harden the build: pinned actions and SDK image, verified downloads.
+
 * Wed Nov 04 2026 Andrea Scarpino <andrea@scarpino.dev> 0.0.15-1
 - Update tailscale to 1.104.5.
 

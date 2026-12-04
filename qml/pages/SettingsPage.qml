@@ -55,6 +55,51 @@ Page {
             }
 
             SectionHeader {
+                text: qsTr("Control server")
+            }
+
+            TextField {
+                id: loginServerField
+
+                function isValid(value) {
+                    return client.isValidLoginServer(value);
+                }
+
+                function apply() {
+                    if (!isValid(text)) {
+                        return;
+                    }
+                    var url = text.trim();
+                    if (url !== client.loginServer() && client.setLoginServer(url)) {
+                        client.applyLoginServer();
+                        appWindow.restartBrowser();
+                    }
+                    text = url;
+                    focus = false;
+                }
+
+                width: parent.width
+                label: qsTr("Login server URL")
+                placeholderText: "https://controlplane.tailscale.com"
+                text: client.loginServer()
+                inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
+                errorHighlight: !isValid(text)
+
+                EnterKey.enabled: isValid(text)
+                EnterKey.iconSource: "image://theme/icon-m-enter-accept"
+                EnterKey.onClicked: apply()
+            }
+
+            Label {
+                x: Theme.horizontalPageMargin
+                width: parent.width - Theme.horizontalPageMargin * 2
+                text: qsTr("Leave empty to use Tailscale. Enter the https:// URL of your own control server to use Headscale. Changing it requires logging in again.")
+                font.pixelSize: Theme.fontSizeExtraSmall
+                color: Theme.secondaryColor
+                wrapMode: Text.Wrap
+            }
+
+            SectionHeader {
                 text: qsTr("Tailscale version")
             }
 

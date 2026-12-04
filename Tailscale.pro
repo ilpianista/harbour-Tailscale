@@ -1,6 +1,7 @@
 TARGET = harbour-tailscale
 
 CONFIG += sailfishapp
+QT += network
 
 SOURCES += \
     src/client.cpp \
@@ -8,6 +9,7 @@ SOURCES += \
 
 OTHER_FILES += \
     qml/cover/CoverPage.qml \
+    qml/pages/DevicePage.qml \
     qml/pages/MainPage.qml \
     qml/pages/SettingsPage.qml \
     qml/Tailscale.qml \
@@ -16,6 +18,7 @@ OTHER_FILES += \
     rpm/harbour-tailscale.spec \
     rpm/tailscaled.defaults \
     rpm/tailscaled.service \
+    rpm/tailscale.sha256 \
     translations/*.ts
 
 CONFIG += sailfishapp_i18n

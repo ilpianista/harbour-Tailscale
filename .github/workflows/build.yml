@@ -10,9 +10,14 @@ on:
     branches:
       - master
 
+permissions:
+  contents: read
+
 env:
   RELEASE: 4.6.0.13
-  TAILSCALE_VERSION: 1.104.5
+  # Image digest of coderus/sailfishos-platform-sdk:4.6.0.13 (amd64)
+  SDK_DIGEST: sha256:c8ed7f01a413e816cdd187fd5cec9ae55d12d1c03adfe26b898acc13acd5e620
+  TAILSCALE_VERSION: 1.106.4
 
 jobs:
   build:
@@ -29,24 +34,46 @@ jobs:
             tailscale_arch: 386
 
     steps:
-    - uses: actions/checkout@v6
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
     - name: prepare
       run: mkdir RPMS
 
+    # Download Tailscale outside the SDK container, over HTTPS only, and
+    # verify it: the binaries end up running as root on the device.
+    - name: Fetch and verify Tailscale ${{ env.TAILSCALE_VERSION }} (${{ matrix.tailscale_arch }})
+      run: |
+        set -euo pipefail
+        tgz="tailscale_${TAILSCALE_VERSION}_${{ matrix.tailscale_arch }}.tgz"
+        cd rpm
+        curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+          -O "https://pkgs.tailscale.com/stable/${tgz}" \
+          -O "https://pkgs.tailscale.com/stable/${tgz}.sha256"
+        published="$(tr -d '[:space:]' < "${tgz}.sha256")"
+        actual="$(sha256sum "${tgz}" | cut -d' ' -f1)"
+        echo "published: ${published}"
+        echo "actual:    ${actual}"
+        test "${published}" = "${actual}"
+        # Pinned checksums, reviewed in git, guard against a tampered
+        # download server. A missing entry only warns, so a version bump
+        # does not break CI: add the hashes printed above to tailscale.sha256.
+        if grep -q " ${tgz}\$" tailscale.sha256; then
+          grep " ${tgz}\$" tailscale.sha256 | sha256sum -c -
+        else
+          echo "::warning::${tgz} is not pinned in rpm/tailscale.sha256"
+        fi
+        rm "${tgz}.sha256"
+
     - name: Build ${{ matrix.arch }}
-      run: docker run --rm --privileged -v $PWD:/workspace coderus/sailfishos-platform-sdk:$RELEASE /bin/bash -c "
+      run: docker run --rm --privileged -v $PWD:/workspace coderus/sailfishos-platform-sdk:$RELEASE@$SDK_DIGEST /bin/bash -c "
             mkdir -p build ;
             cd build ;
             cp -r /workspace/* . ;
-            cd rpm ;
-            curl -O https://pkgs.tailscale.com/stable/tailscale_${TAILSCALE_VERSION}_${{ matrix.tailscale_arch }}.tgz ;
-            cd .. ;
             mb2 -t SailfishOS-$RELEASE-${{ matrix.arch }} build --prepare ;
             sudo cp -r RPMS/*.rpm /workspace/RPMS"
 
     - name: Upload build result
-      uses: actions/upload-artifact@v5
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: rpms-${{ matrix.arch }}
         path: RPMS
@@ -61,9 +88,9 @@ jobs:
         id-token: write      # sign the build attestation
         attestations: write  # store it, so Harpoon can verify its own updates
       steps:
-        - uses: actions/checkout@v6
+        - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-        - uses: actions/download-artifact@v8
+        - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
           with:
             path: RPMS
             merge-multiple: true
@@ -74,7 +101,7 @@ jobs:
             sha256sum *.rpm > SHA256SUMS
             cat SHA256SUMS
 
-        - uses: actions/attest-build-provenance@v2
+        - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
           with:
             subject-path: RPMS/*.rpm
 
