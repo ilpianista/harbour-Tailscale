@@ -40,11 +40,17 @@ QString settingsFilePath()
     return dir + QStringLiteral("/settings.conf");
 }
 
+const QString LoginServerKey = QStringLiteral("loginServer");
+// Control server the node was last successfully brought up against; used to
+// detect a server change that requires logging out and authenticating again.
+const QString AppliedLoginServerKey = QStringLiteral("appliedLoginServer");
+
 } // namespace
 
 Client::Client(QObject *parent)
     : QObject(parent)
     , m_cmd(0)
+    , m_loginRequested(false)
 {}
 
 Client::~Client() {}
@@ -61,30 +67,81 @@ QString Client::getStatus() const
 
 void Client::up()
 {
+    if (m_cmd) {
+        // A "tailscale up" is already running (e.g. waiting for login).
+        return;
+    }
+
+    QSettings settings(settingsFilePath(), QSettings::IniFormat);
+    const QString server = settings.value(LoginServerKey).toString().trimmed();
+    const QString appliedServer = settings.value(AppliedLoginServerKey).toString();
+    const bool acceptRoutes = settings.value(QStringLiteral("acceptRoutes"), false).toBool();
+
+    if (server != appliedServer) {
+        // The node key belongs to the previous control server: log out so
+        // that the following "up" starts a fresh login against the new one.
+        QProcess logout;
+        logout.start(QStringLiteral("/usr/bin/tailscale"), QStringList("logout"));
+        logout.waitForFinished();
+
+        Q_EMIT statusUpdate(false);
+    }
+
+    // --reset makes "tailscale up" accept the given flags even if other
+    // preferences differ from their defaults (e.g. an exit node set through
+    // "tailscale set"), instead of failing with "changing settings via
+    // 'tailscale up' requires mentioning all non-default flags".
+    QStringList args;
+    args << QStringLiteral("up") << QStringLiteral("--reset")
+         << (acceptRoutes ? QStringLiteral("--accept-routes")
+                          : QStringLiteral("--accept-routes=false"));
+    if (!server.isEmpty()) {
+        args << QStringLiteral("--login-server=%1").arg(server);
+    }
+
+    m_upOutput.clear();
+    m_loginRequested = false;
+
     m_cmd = new QProcess(this);
     m_cmd->setProcessChannelMode(QProcess::MergedChannels);
 
     connect(m_cmd, (void (QProcess::*)(int)) &QProcess::finished, this, &Client::onUpFinished);
     connect(m_cmd, &QProcess::readyReadStandardOutput, this, &Client::onUpReadyRead);
 
-    m_cmd->start(QStringLiteral("/usr/bin/tailscale"), QStringList("up"));
+    m_cmd->start(QStringLiteral("/usr/bin/tailscale"), args);
 }
 
 void Client::onUpFinished(int exitCode)
 {
     if (exitCode == 0) {
+        QSettings settings(settingsFilePath(), QSettings::IniFormat);
+        settings.setValue(AppliedLoginServerKey,
+                          settings.value(LoginServerKey).toString().trimmed());
+
         Q_EMIT statusUpdate(true);
     }
     m_cmd->deleteLater();
     m_cmd = 0;
+    m_upOutput.clear();
 }
 
 void Client::onUpReadyRead()
 {
-    static const QRegularExpression regexp("(https://login\\.tailscale\\.com/a/\\S+)");
+    // Tailscale prints https://login.tailscale.com/a/<id>, Headscale prints
+    // https://<host>/register/<key> (older releases: /register?key=<key>).
+    // Require trailing whitespace so a URL split across reads is not
+    // reported truncated.
+    static const QRegularExpression regexp(
+        QStringLiteral("To authenticate, visit:\\s*(https?://\\S+)\\s"));
 
-    QRegularExpressionMatch match = regexp.match(m_cmd->readAllStandardOutput());
+    m_upOutput.append(m_cmd->readAllStandardOutput());
+    if (m_loginRequested) {
+        return;
+    }
+
+    const QRegularExpressionMatch match = regexp.match(QString::fromUtf8(m_upOutput));
     if (match.hasMatch()) {
+        m_loginRequested = true;
         Q_EMIT loginRequest(match.captured(1));
     }
 }
@@ -155,4 +212,32 @@ void Client::unsetExitNode()
     cmd.start(QStringLiteral("/usr/bin/tailscale"),
               QStringList() << QStringLiteral("set") << QStringLiteral("--exit-node="));
     cmd.waitForFinished();
+}
+
+QString Client::loginServer() const
+{
+    QSettings settings(settingsFilePath(), QSettings::IniFormat);
+    return settings.value(LoginServerKey).toString().trimmed();
+}
+
+void Client::setLoginServer(const QString &url)
+{
+    QSettings settings(settingsFilePath(), QSettings::IniFormat);
+    settings.setValue(LoginServerKey, url.trimmed());
+}
+
+void Client::applyLoginServer()
+{
+    // When down, the next up() picks up the new server by itself.
+    if (m_cmd || !isUp()) {
+        return;
+    }
+
+    QSettings settings(settingsFilePath(), QSettings::IniFormat);
+    if (settings.value(LoginServerKey).toString().trimmed()
+        == settings.value(AppliedLoginServerKey).toString()) {
+        return;
+    }
+
+    up();
 }

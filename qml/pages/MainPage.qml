@@ -100,6 +100,8 @@ Page {
         }
 
         onStatusUpdate: {
+            // client.up() runs "tailscale up --reset", which clears the exit node
+            page.exitNodeName = "";
             refreshStatus();
             up.enabled = !isUp;
             down.enabled = isUp;
