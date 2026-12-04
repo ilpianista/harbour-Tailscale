@@ -1,0 +1,3 @@
+# SHA256 checksums of the Tailscale release tarballs bundled in the RPMs,
+# in sha256sum format ("<hash>  <file>"). CI verifies downloads against
+# these; add the hashes for every architecture when bumping the version.

@@ -16,6 +16,7 @@ OTHER_FILES += \
     rpm/harbour-tailscale.spec \
     rpm/tailscaled.defaults \
     rpm/tailscaled.service \
+    rpm/tailscale.sha256 \
     translations/*.ts
 
 CONFIG += sailfishapp_i18n

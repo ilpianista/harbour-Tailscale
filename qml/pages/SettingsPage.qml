@@ -62,8 +62,7 @@ Page {
                 id: loginServerField
 
                 function isValid(value) {
-                    var url = value.trim();
-                    return url === "" || /^https?:\/\/\S+$/i.test(url);
+                    return client.isValidLoginServer(value);
                 }
 
                 function apply() {
@@ -71,8 +70,7 @@ Page {
                         return;
                     }
                     var url = text.trim();
-                    if (url !== client.loginServer()) {
-                        client.setLoginServer(url);
+                    if (url !== client.loginServer() && client.setLoginServer(url)) {
                         client.applyLoginServer();
                         appWindow.restartBrowser();
                     }
@@ -95,7 +93,7 @@ Page {
             Label {
                 x: Theme.horizontalPageMargin
                 width: parent.width - Theme.horizontalPageMargin * 2
-                text: qsTr("Leave empty to use Tailscale. Enter the URL of your own control server to use Headscale. Changing it requires logging in again.")
+                text: qsTr("Leave empty to use Tailscale. Enter the https:// URL of your own control server to use Headscale. Changing it requires logging in again.")
                 font.pixelSize: Theme.fontSizeExtraSmall
                 color: Theme.secondaryColor
                 wrapMode: Text.Wrap

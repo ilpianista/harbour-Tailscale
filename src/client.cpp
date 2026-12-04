@@ -30,6 +30,7 @@
 #include <QRegularExpressionMatch>
 #include <QSettings>
 #include <QStandardPaths>
+#include <QUrl>
 
 namespace {
 
@@ -58,11 +59,13 @@ Client::~Client() {}
 QString Client::getStatus() const
 {
     QProcess cmd;
-    cmd.start(QStringLiteral("/usr/bin/tailscale"), QStringList("status"));
-    cmd.setProcessChannelMode(QProcess::MergedChannels);
+    // JSON output instead of the human-readable table: peer-controlled
+    // host names may contain anything, so don't parse them out of columns.
+    cmd.start(QStringLiteral("/usr/bin/tailscale"),
+              QStringList() << QStringLiteral("status") << QStringLiteral("--json"));
     cmd.waitForFinished();
 
-    return QString(cmd.readAllStandardOutput());
+    return QString::fromUtf8(cmd.readAllStandardOutput());
 }
 
 void Client::up()
@@ -77,26 +80,28 @@ void Client::up()
     const QString appliedServer = settings.value(AppliedLoginServerKey).toString();
     const bool acceptRoutes = settings.value(QStringLiteral("acceptRoutes"), false).toBool();
 
+    QStringList args;
     if (server != appliedServer) {
-        // The node key belongs to the previous control server: log out so
-        // that the following "up" starts a fresh login against the new one.
+        // The node key belongs to the previous control server: log out, then
+        // "tailscale login" authenticates against the new one in a fresh
+        // profile. Unlike "tailscale up --reset" this does not wipe the
+        // preferences (e.g. --shields-up) of an unchanged setup.
         QProcess logout;
         logout.start(QStringLiteral("/usr/bin/tailscale"), QStringList("logout"));
         logout.waitForFinished();
 
         Q_EMIT statusUpdate(false);
-    }
 
-    // --reset makes "tailscale up" accept the given flags even if other
-    // preferences differ from their defaults (e.g. an exit node set through
-    // "tailscale set"), instead of failing with "changing settings via
-    // 'tailscale up' requires mentioning all non-default flags".
-    QStringList args;
-    args << QStringLiteral("up") << QStringLiteral("--reset")
-         << (acceptRoutes ? QStringLiteral("--accept-routes")
-                          : QStringLiteral("--accept-routes=false"));
-    if (!server.isEmpty()) {
-        args << QStringLiteral("--login-server=%1").arg(server);
+        args << QStringLiteral("login")
+             << (acceptRoutes ? QStringLiteral("--accept-routes")
+                              : QStringLiteral("--accept-routes=false"));
+        if (!server.isEmpty()) {
+            args << QStringLiteral("--login-server=%1").arg(server);
+        }
+    } else {
+        // A bare "tailscale up" just brings the network up again, keeping
+        // every stored preference (exit node, shields-up, ...) as it is.
+        args << QStringLiteral("up");
     }
 
     m_upOutput.clear();
@@ -142,7 +147,10 @@ void Client::onUpReadyRead()
     const QRegularExpressionMatch match = regexp.match(QString::fromUtf8(m_upOutput));
     if (match.hasMatch()) {
         m_loginRequested = true;
-        Q_EMIT loginRequest(match.captured(1));
+        const QUrl url(match.captured(1), QUrl::StrictMode);
+        if (isTrustedLoginUrl(url)) {
+            Q_EMIT loginRequest(url.toString(QUrl::FullyEncoded));
+        }
     }
 }
 
@@ -220,10 +228,58 @@ QString Client::loginServer() const
     return settings.value(LoginServerKey).toString().trimmed();
 }
 
-void Client::setLoginServer(const QString &url)
+bool Client::isTrustedLoginUrl(const QUrl &url) const
 {
+    // Only hand the browser a login page served by the control server the
+    // user chose (or Tailscale's own when none is set).
+    if (!url.isValid() || !url.userInfo().isEmpty()) {
+        return false;
+    }
+
+    const QString server = loginServer();
+    if (server.isEmpty()) {
+        return url.scheme() == QLatin1String("https")
+               && (url.host() == QLatin1String("login.tailscale.com")
+                   || url.host() == QLatin1String("controlplane.tailscale.com"));
+    }
+
+    const QUrl serverUrl(server);
+    return url.scheme() == serverUrl.scheme() && url.host() == serverUrl.host()
+           && url.port(-1) == serverUrl.port(-1);
+}
+
+bool Client::isValidLoginServer(const QString &url) const
+{
+    const QString trimmed = url.trimmed();
+    if (trimmed.isEmpty()) {
+        return true; // default Tailscale control server
+    }
+
+    // The control server decides which peers, routes and DNS settings the
+    // node trusts, so require TLS. Plain http is only allowed for a server
+    // on this very device.
+    const QUrl parsed(trimmed, QUrl::StrictMode);
+    if (!parsed.isValid() || parsed.host().isEmpty() || !parsed.userInfo().isEmpty()) {
+        return false;
+    }
+    if (parsed.scheme() == QLatin1String("https")) {
+        return true;
+    }
+    return parsed.scheme() == QLatin1String("http")
+           && (parsed.host() == QLatin1String("localhost")
+               || parsed.host() == QLatin1String("127.0.0.1")
+               || parsed.host() == QLatin1String("::1"));
+}
+
+bool Client::setLoginServer(const QString &url)
+{
+    if (!isValidLoginServer(url)) {
+        return false;
+    }
+
     QSettings settings(settingsFilePath(), QSettings::IniFormat);
     settings.setValue(LoginServerKey, url.trimmed());
+    return true;
 }
 
 void Client::applyLoginServer()

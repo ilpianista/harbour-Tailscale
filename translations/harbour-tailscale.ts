@@ -35,6 +35,10 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Offline</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>No devices found</source>
         <translation type="unfinished"></translation>
     </message>
@@ -86,7 +90,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Leave empty to use Tailscale. Enter the URL of your own control server to use Headscale. Changing it requires logging in again.</source>
+        <source>Leave empty to use Tailscale. Enter the https:// URL of your own control server to use Headscale. Changing it requires logging in again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

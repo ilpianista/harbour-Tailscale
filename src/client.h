@@ -5,6 +5,7 @@
 #include <QObject>
 
 class QProcess;
+class QUrl;
 
 class Client : public QObject
 {
@@ -22,7 +23,8 @@ public:
     Q_INVOKABLE void setAcceptRoutes(bool enabled);
     Q_INVOKABLE void applyAcceptRoutes();
     Q_INVOKABLE QString loginServer() const;
-    Q_INVOKABLE void setLoginServer(const QString &url);
+    Q_INVOKABLE bool isValidLoginServer(const QString &url) const;
+    Q_INVOKABLE bool setLoginServer(const QString &url);
     Q_INVOKABLE void applyLoginServer();
     Q_INVOKABLE void setExitNode(const QString &node);
     Q_INVOKABLE void unsetExitNode();
@@ -36,6 +38,7 @@ private:
     QByteArray m_upOutput;
     bool m_loginRequested;
 
+    bool isTrustedLoginUrl(const QUrl &url) const;
     void onUpReadyRead();
     void onUpFinished(int exitCode);
 };
