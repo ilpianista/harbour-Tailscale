@@ -74,12 +74,51 @@ Page {
         return result;
     }
 
+    function lastSeenFmt(timestamp) {
+        if (!timestamp)
+            return "Offline";
+
+        var time = Date.parse(timestamp);
+        if (isNaN(time))
+            return "Offline";
+
+        var minute = 60 * 1000;
+        var hour = 60 * minute;
+        var day = 24 * hour;
+        var elapsed = Math.max(Date.now() - time, minute); //at least 1 minute
+
+        if (elapsed < hour)
+            return "Seen " + Math.floor(elapsed / minute) + "m ago";
+        if (elapsed < day)
+            return "Seen " + Math.floor(elapsed / hour) + "h ago";
+        return "Seen " + Math.floor(elapsed / day) + "d ago";
+    }
+
     function refreshStatus() {
-        var raw = client.getStatus();
-        var parsed = parseStatus(raw);
+        var status = client.getJsonStatus();
         deviceModel.clear();
-        for (var i = 0; i < parsed.length; i++) {
-            deviceModel.append(parsed[i]);
+
+        deviceModel.append({
+            "ip": status.Self.TailscaleIPs[0],
+            "hostname": status.Self.HostName,
+            "os": status.Self.OS,
+            "statusLabel": "This device",
+            "isOnline": status.Self.Online,
+            "isExitNode": status.Self.ExitNode,
+            "isSelf": true
+        })
+
+        var peers = status.Peer || {};
+        for (var key in peers) {
+            deviceModel.append({
+                "ip": peers[key].TailscaleIPs[0],
+                "hostname": peers[key].HostName,
+                "os": peers[key].OS,
+                "statusLabel": peers[key].Online ? "Online" : lastSeenFmt(peers[key].LastSeen),
+                "isOnline": peers[key].Online,
+                "isExitNode": peers[key].ExitNode,
+                "isSelf": false
+            })
         }
     }
 
