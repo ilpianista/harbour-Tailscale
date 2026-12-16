@@ -74,12 +74,55 @@ Page {
         return result;
     }
 
+    function lastSeenFmt(timestamp) {
+        if (!timestamp)
+            return "Offline";
+
+        var time = Date.parse(timestamp);
+        if (isNaN(time))
+            return "Offline";
+
+        var minute = 60 * 1000;
+        var hour = 60 * minute;
+        var day = 24 * hour;
+        var elapsed = Math.max(Date.now() - time, minute); //at least 1 minute
+
+        if (elapsed < hour)
+            return "Seen " + Math.floor(elapsed / minute) + "m ago";
+        if (elapsed < day)
+            return "Seen " + Math.floor(elapsed / hour) + "h ago";
+        return "Seen " + Math.floor(elapsed / day) + "d ago";
+    }
+
     function refreshStatus() {
-        var raw = client.getStatus();
-        var parsed = parseStatus(raw);
+        var status = client.getJsonStatus();
         deviceModel.clear();
-        for (var i = 0; i < parsed.length; i++) {
-            deviceModel.append(parsed[i]);
+
+        deviceModel.append({
+            "ip": status.Self.TailscaleIPs[0],
+            "ipv6": status.Self.TailscaleIPs[1],
+            "dnsName": status.Self.DNSName,
+            "hostname": status.Self.HostName,
+            "os": status.Self.OS,
+            "statusLabel": "This device",
+            "isOnline": status.Self.Online,
+            "isExitNode": status.Self.ExitNode,
+            "isSelf": true
+        })
+
+        var peers = status.Peer || {};
+        for (var key in peers) {
+            deviceModel.append({
+                "ip": peers[key].TailscaleIPs[0],
+                "ipv6": peers[key].TailscaleIPs[1],
+                "dnsName": peers[key].DNSName,
+                "hostname": peers[key].HostName,
+                "os": peers[key].OS,
+                "statusLabel": peers[key].Online ? "Online" : lastSeenFmt(peers[key].LastSeen),
+                "isOnline": peers[key].Online,
+                "isExitNode": peers[key].ExitNode,
+                "isSelf": false
+            })
         }
     }
 
@@ -171,13 +214,28 @@ Page {
             width: listView.width
             contentHeight: innerColumn.implicitHeight + Theme.paddingLarge * 2
 
-            menu: model.isExitNode && !model.isSelf ? exitNodeMenu : null
+            menu: nodeMenu
 
             ContextMenu {
-                id: exitNodeMenu
+                id: nodeMenu
+
+                MenuItem {
+                    text: qsTr("Copy %1").arg(model.ip)
+                    onClicked: Clipboard.text = model.ip
+                }
+                MenuItem {
+                    text: qsTr("Copy %1").arg(model.ipv6)
+                    onClicked: Clipboard.text = model.ipv6
+                }
+
+                MenuItem {
+                    text: qsTr("Copy %1").arg(model.dnsName)
+                    onClicked: Clipboard.text = model.dnsName
+                }
 
                 MenuItem {
                     text: model.hostname === page.exitNodeName ? qsTr("Reset exit node") : qsTr("Use as exit node")
+                    visible: model.isExitNode && !model.isSelf
 
                     onClicked: {
                         if (model.hostname === page.exitNodeName) {

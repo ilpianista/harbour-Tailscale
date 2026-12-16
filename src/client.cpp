@@ -30,7 +30,8 @@
 #include <QRegularExpressionMatch>
 #include <QSettings>
 #include <QStandardPaths>
-
+#include <QJsonDocument>
+#include <QJsonObject>
 namespace {
 
 QString settingsFilePath()
@@ -57,6 +58,21 @@ QString Client::getStatus() const
     cmd.waitForFinished();
 
     return QString(cmd.readAllStandardOutput());
+}
+
+QJsonObject Client::getJsonStatus() const
+{
+    QProcess cmd;
+    cmd.setProcessChannelMode(QProcess::MergedChannels);
+    cmd.start(QStringLiteral("/usr/bin/tailscale"),
+              QStringList() << QStringLiteral("status") << QStringLiteral("--json"));
+
+    if(!cmd.waitForStarted() || !cmd.waitForFinished())
+        return {};
+
+    const QJsonDocument doc = QJsonDocument::fromJson(cmd.readAllStandardOutput());
+
+    return doc.isObject() ? doc.object() : QJsonObject{};
 }
 
 void Client::up()
