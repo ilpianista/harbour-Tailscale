@@ -62,6 +62,10 @@
         <source>Refresh devices</source>
         <translation>Uuenda seadmete loend</translation>
     </message>
+    <message>
+        <source>Copy %1</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>SettingsPage</name>

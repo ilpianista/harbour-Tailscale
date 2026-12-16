@@ -62,6 +62,10 @@
         <source>Refresh devices</source>
         <translation>Apparaten vernieuwen</translation>
     </message>
+    <message>
+        <source>Copy %1</source>
+        <translation>Kopieër %1</translation>
+    </message>
 </context>
 <context>
     <name>SettingsPage</name>

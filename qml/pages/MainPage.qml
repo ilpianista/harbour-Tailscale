@@ -100,6 +100,8 @@ Page {
 
         deviceModel.append({
             "ip": status.Self.TailscaleIPs[0],
+            "ipv6": status.Self.TailscaleIPs[1],
+            "dnsName": status.Self.DNSName,
             "hostname": status.Self.HostName,
             "os": status.Self.OS,
             "statusLabel": "This device",
@@ -112,6 +114,8 @@ Page {
         for (var key in peers) {
             deviceModel.append({
                 "ip": peers[key].TailscaleIPs[0],
+                "ipv6": peers[key].TailscaleIPs[1],
+                "dnsName": peers[key].DNSName,
                 "hostname": peers[key].HostName,
                 "os": peers[key].OS,
                 "statusLabel": peers[key].Online ? "Online" : lastSeenFmt(peers[key].LastSeen),
@@ -210,13 +214,28 @@ Page {
             width: listView.width
             contentHeight: innerColumn.implicitHeight + Theme.paddingLarge * 2
 
-            menu: model.isExitNode && !model.isSelf ? exitNodeMenu : null
+            menu: nodeMenu
 
             ContextMenu {
-                id: exitNodeMenu
+                id: nodeMenu
+
+                MenuItem {
+                    text: qsTr("Copy %1").arg(model.ip)
+                    onClicked: Clipboard.text = model.ip
+                }
+                MenuItem {
+                    text: qsTr("Copy %1").arg(model.ipv6)
+                    onClicked: Clipboard.text = model.ipv6
+                }
+
+                MenuItem {
+                    text: qsTr("Copy %1").arg(model.dnsName)
+                    onClicked: Clipboard.text = model.dnsName
+                }
 
                 MenuItem {
                     text: model.hostname === page.exitNodeName ? qsTr("Reset exit node") : qsTr("Use as exit node")
+                    visible: model.isExitNode && !model.isSelf
 
                     onClicked: {
                         if (model.hostname === page.exitNodeName) {
